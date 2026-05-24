@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-import cgi
 import socket
+from email.message import Message
 
 from bs4 import BeautifulSoup
 from requests import RequestException
@@ -15,6 +15,14 @@ FLAGS_WEIGHT = {
     'not_found.fake': 3,
     'html': 2,
 }
+
+
+def parse_content_type(content_type):
+    if not content_type:
+        return ''
+    message = Message()
+    message['content-type'] = content_type
+    return message.get_content_type()
 
 
 class CrawlerUrl(object):
@@ -71,7 +79,7 @@ class CrawlerUrl(object):
                         self.crawler.results.put(Error(self, e))
                         self.close()
                         return self
-                    content_type = cgi.parse_header(resp.headers.get('Content-Type', ''))[0]
+                    content_type = parse_content_type(resp.headers.get('Content-Type', ''))
                     soup = BeautifulSoup(text, 'html.parser') if content_type == 'text/html' else None
         except RequestException as e:
             self.crawler.current_processed_count += 1
@@ -112,7 +120,7 @@ class CrawlerUrl(object):
     def must_be_downloaded(self, response):
         """The file must be downloaded to obtain information.
         """
-        return self.maybe_directory() or (cgi.parse_header(response.headers.get('Content-Type', ''))[0] in [
+        return self.maybe_directory() or (parse_content_type(response.headers.get('Content-Type', '')) in [
             'text/css', 'application/javascript'
         ])
 

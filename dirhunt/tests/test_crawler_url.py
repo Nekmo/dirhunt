@@ -3,13 +3,17 @@ import unittest
 import requests
 import requests_mock
 
-from dirhunt.crawler_url import CrawlerUrl
+from dirhunt.crawler_url import CrawlerUrl, parse_content_type
 from dirhunt.tests.base import CrawlerTestBase
 
 from dirhunt.tests._compat import patch, Mock
 
 
 class TestCrawlerUrl(CrawlerTestBase, unittest.TestCase):
+    def test_parse_content_type(self):
+        self.assertEqual(parse_content_type('text/html; charset=utf-8'), 'text/html')
+        self.assertEqual(parse_content_type(''), '')
+
     def test_start(self):
         crawler = self.get_crawler()
         crawler.closing = False
