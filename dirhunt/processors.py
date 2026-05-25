@@ -74,11 +74,21 @@ class ProcessBase(object):
         """
         # TODO: hay que pensar en no pasar response, text y soup por aquí para establecerlo en self,
         # para no llenar la memoria. Deben ser cosas "volátiles".
+        self.encoding = None
         if response is not None:
             self.status_code = response.status_code
+            self.encoding = getattr(response, 'encoding', None)
         # TODO: procesar otras cosas (css, etc.)
         self.crawler_url = crawler_url
         self.keywords_found = set()
+
+    def decode_text(self, text):
+        if isinstance(text, bytes):
+            try:
+                return text.decode(self.encoding or 'utf-8', errors='replace')
+            except LookupError:
+                return text.decode('utf-8', errors='replace')
+        return text
 
     def search_index_files(self):
         if self.crawler_url.type not in ['directory', None]:
@@ -98,8 +108,7 @@ class ProcessBase(object):
                 break
 
     def search_keywords(self, text):
-        if sys.version_info > (3,) and isinstance(text, bytes):
-            text = text.decode('utf-8')
+        text = self.decode_text(text)
         for keyword in self.crawler_url.crawler.interesting_keywords:
             if keyword in text:
                 self.keywords_found.add(keyword)
@@ -251,8 +260,7 @@ class ProcessCssStyleSheet(ProcessBase):
     key_name = 'css'
 
     def process(self, text, soup=None):
-        if sys.version_info > (3,) and isinstance(text, bytes):
-            text = text.decode('utf-8')
+        text = self.decode_text(text)
         self.search_keywords(text)
         urls = [full_url_address(url, self.crawler_url.url) for url in re.findall(': *url\(["\']?(.+?)["\']?\)', text)]
         for url in urls:
@@ -269,8 +277,7 @@ class ProcessJavaScript(ProcessBase):
     key_name = 'js'
 
     def process(self, text, soup=None):
-        if sys.version_info > (3,) and isinstance(text, bytes):
-            text = text.decode('utf-8')
+        text = self.decode_text(text)
         self.search_keywords(text)
         urls = [full_url_address(url[0], self.crawler_url.url)
                 for url in re.findall(TEXT_PLAIN_PATH_STRING_REGEX, text, re.VERBOSE)]

@@ -27,6 +27,27 @@ class TestProcessBase(CrawlerTestBase, unittest.TestCase):
             process_base.search_keywords(self.html)
             self.assertEqual({'text'}, process_base.keywords_found)
 
+    def test_search_keywords_decodes_response_encoding(self):
+        """Test search keywords in a non-UTF-8 response"""
+        html = u'caf\xe9 text'
+        with requests_mock.mock() as m:
+            m.register_uri('GET', 'http://test.com', content=html.encode('latin-1'),
+                           headers={'Content-Type': 'text/html; charset=latin-1'})
+            r = requests.get('http://test.com')
+            crawler_url = self.get_crawler_url()
+            crawler_url.crawler.interesting_keywords = [u'caf\xe9']
+            process_base = ProcessBase(r, crawler_url)
+            process_base.search_keywords(html.encode('latin-1'))
+            self.assertEqual({u'caf\xe9'}, process_base.keywords_found)
+
+    def test_search_keywords_replaces_invalid_utf8(self):
+        """Test invalid UTF-8 bytes do not crash keyword checks"""
+        crawler_url = self.get_crawler_url()
+        crawler_url.crawler.interesting_keywords = ['text']
+        process_base = ProcessBase(None, crawler_url)
+        process_base.search_keywords(b'caf\xe9 text')
+        self.assertEqual({'text'}, process_base.keywords_found)
+
 
 class TestError(CrawlerTestBase, unittest.TestCase):
     def test_str(self):
