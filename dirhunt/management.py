@@ -8,7 +8,9 @@ import os
 
 import sys
 
+import requests
 from click import BadOptionUsage, Path, BadParameter
+from requests import RequestException
 
 from dirhunt.crawler import Crawler
 from dirhunt.exceptions import DirHuntError, catch, IncompatibleVersionError
@@ -28,18 +30,22 @@ STDOUT_FLAGS = ['blank', 'not_found.fake', 'html']
 
 
 def latest_release(package):
-    if sys.version_info > (3,):
-        from xmlrpc import client
-    else:
-        import xmlrpclib as client
-    pypi = client.ServerProxy('https://pypi.python.org/pypi')
-    available = pypi.package_releases(package)
-    if not available:
-        # Try to capitalize pkg name
-        available = pypi.package_releases(package.capitalize())
-    if not available:
-        return
-    return available[0]
+    """Return the latest version of ``package`` on PyPI, or None if unknown.
+
+    Uses the PyPI JSON API (https://pypi.org/pypi/<package>/json); the
+    XML-RPC ``package_releases`` method used previously was removed by PyPI.
+    Any network, HTTP or parsing failure returns None instead of raising,
+    so callers such as ``--version`` keep working offline.
+    """
+    try:
+        response = requests.get(
+            'https://pypi.org/pypi/{}/json'.format(package), timeout=10)
+        response.raise_for_status()
+        data = response.json()
+    except (RequestException, ValueError):
+        return None
+    info = data.get('info') if isinstance(data, dict) else None
+    return info.get('version') if isinstance(info, dict) else None
 
 
 def comma_separated(ctx, param, value):
@@ -77,10 +83,17 @@ def print_version(ctx, param, value):
         return
     import dirhunt
     from dirhunt import __version__
-    latest = latest_release('dirhunt')
-    release = ('This is the latest release' if latest == __version__
-               else 'There is a new version available: {}. Upgrade it using: '
-                    'sudo pip install -U dirhunt'.format(latest))
+    try:
+        latest = latest_release('dirhunt')
+    except Exception:
+        latest = None
+    if latest is None:
+        release = 'Could not check for the latest release.'
+    elif latest == __version__:
+        release = 'This is the latest release'
+    else:
+        release = ('There is a new version available: {}. Upgrade it using: '
+                   'sudo pip install -U dirhunt'.format(latest))
     click.echo('You are running Dirhunt v{} using Python {}.\n{}\n'
                'Installation path: {}\n'
                'Current path: {}\n'.format(
@@ -148,7 +161,8 @@ def hunt(urls, threads, exclude_flags, include_flags, interesting_extensions, in
     """Find web directories without bruteforce
     """
     if exclude_flags and include_flags:
-        raise BadOptionUsage('--exclude-flags and --include-flags are mutually exclusive.')
+        raise BadOptionUsage('--exclude-flags',
+                               '--exclude-flags and --include-flags are mutually exclusive.')
     welcome()
     urls = flat_list(urls)
     proxies = multiplier_args(proxies)
